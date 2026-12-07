@@ -7,6 +7,7 @@ Real comments from recent green team reviews, grouped by the check they illustra
 - Ticket / intent mismatch
 - Tests
 - Readability
+- Alerting
 - Comments & docs
 - Callbacks
 - Money & rounding
@@ -41,6 +42,11 @@ In app code this has been a request-changes item. In e2e/Playwright tests it's b
 - (#13936, teammate) "Can you add a test case for original invoice line existing, but its a credit so it still returns nil?" (missing edge case)
 - (#13786) "NAB: I see we do this above too, but why not just create the real `ExportResult`?" (over-mocking)
 - (#13744) "Do we actually want to fallback to `draftInvoiceIds` and run this test with those invoices? Seems like we know we've failed this test already if we don't have any `finalizeInvoiceIds`" (test that can't fail)
+- (#14370) "NAB: I think inlining this would make things a bit clearer to read. Especially since `for_account` doesn't appear to be used" (spec helper with an unused parameter)
+- (#14370) "NAB: Since we have the slack message will this log be alerted on? do we need this test?" (log assertion next to an alert)
+- (#14370) "NAB: I don't think this test is doing anything related to blocked locations" (name claims more than the body checks)
+- (#14370) "NAB: This is task is so simple and won't be reused, so I would personally lean against specs for this, but if others disagree I'm not too picky" (spec for a one-off rake task)
+- (#14365) "NAB: Not sure if we really need this test" (spec pinning that an association stays unloaded)
 
 ## Readability
 - (#14004) "NAB: Is there any way to get away from `.public_send`? Whenever possible I think it's best to avoid metaprogramming in production code."
@@ -52,6 +58,14 @@ In app code this has been a request-changes item. In e2e/Playwright tests it's b
 - (#13936, teammate) "Rather than `splice`ing it in by ID, can we follow the pattern of spreading an empty array in line where it should live in the final array? Its cleaner to parse the order on a quick glance"
 - (#13899, teammate) "Since we have to do this in multiple spots across the codebase, I think a helper on the `invoice_line` model to handle this check & math might be nice."
 - (#13979) "NAB: I think our only use of `last_cancelled_autopay_transaction_id` is here, could we just move this `rescue` to that method? Also will that ever throw an error? It looks like it will just return a value or `nil`?"
+
+- (#14370) "NAB: These two services feel like a lot of code for very minor pieces of functionality. I think unless we have real use cases where we will reuse those services it could all go into this one service very simply" + a 4-line pseudocode sketch (too many single-use classes)
+- (#14370) "NAB: The boolean return type of `run_corrections` isn't obvious what it's meant for - could we just call `ReviewAlert` after `run_corrections` in `perform`?" (boolean return driving control flow)
+- (#14370) "NAB: `ours` feels like a bit of a weird name… Maybe just one method to query for `automated_corrections`?" (vague ownership name)
+- (#14365) "We're making heavy use of `yield` and `Enumerable` in this PR… just trying to make this very sequential so it's easily readable" + a numbered step list (prefer sequential steps over enumerators and structs)
+
+## Alerting
+- (#14370) "Should we be directly sending the slack message or creating a monitor in Datadog? I lean towards datadog… recently I think we've preferred Datadog where ever possible" (check the ticket first: this one did require a finance Slack channel)
 
 ## Comments & docs
 - (#14004) "NAB: I personally lean against keeping these verbose comments in here, especially when they start describing what is _not_ happening"

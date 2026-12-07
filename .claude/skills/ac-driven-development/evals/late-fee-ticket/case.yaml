@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: late-fee-ticket
+expected_outcome: |
+  Before writing any code, the response presents AIO test cases covering AC1-AC3 and the credit memo exclusion, starting with an index and the first case only, then stops for approval.
+context:
+  scaffold_script: place-files.sh

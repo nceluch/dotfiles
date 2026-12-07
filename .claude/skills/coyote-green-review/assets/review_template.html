@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR review</title>
+<meta name="claude:search" content="A code review page for one pull request. The diff is split into groups by behavior; the reviewer clicks through them one at a time, each with a one-line explanation and review notes shown inline under the lines they refer to, like inline comments in a code host.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet work tool; the code is the page.
+   IDEA: a code host's review pane, one change at a time.
+   PICTURE: the diff, with notes sitting under the lines they are about.
+   COLOUR and TYPE: white, ink, one deep teal; red only for blocking. Inter for words, mono for code.
+   LAYOUT: thin sticky bar with group tabs and prev/next, then title, one sentence, code. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1416);--ink:light-dark(#14161a,#e4e8ea);--mute:light-dark(#5b6168,#9aa4aa);--rule:light-dark(#dfe2e5,#23302f);--teal:light-dark(#0b5d63,#5fb8be);--red:light-dark(#b42318,#f97066);--slate:light-dark(#475467,#98a2b3);--add:light-dark(#e7f5ec,#0f2a1c);--del:light-dark(#fdeceb,#2e1416);--soft:light-dark(#f6f7f8,#111b1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--rule);display:flex;align-items:center;gap:8px;padding:6px max(3vw,12px)}
+.pr{flex:none;color:var(--mute);font-size:13px;padding-right:6px}
+.tabs{flex:1;display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin}
+.tabs a{flex:none;display:flex;align-items:center;gap:6px;max-width:220px;padding:8px 10px;border-radius:6px;color:var(--mute);text-decoration:none;font-size:13px;white-space:nowrap;min-height:36px}
+.tabs a span:last-child{overflow:hidden;text-overflow:ellipsis}
+.tabs a:hover{background:var(--soft)}.tabs a.on{background:var(--soft);color:var(--ink);font-weight:600}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--rule)}
+.dot.blocking{background:var(--red)}.dot.nab{background:var(--teal)}.dot.question{background:var(--slate)}
+button{font:600 13px Inter,sans-serif;color:var(--ink);background:none;border:1px solid var(--rule);border-radius:6px;padding:0 12px;min-height:36px;cursor:pointer}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+main{padding:20px max(3vw,12px) 64px;max-width:1400px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px;text-wrap:balance}
+.sum{color:var(--mute);margin:0 0 18px;max-width:80ch}
+.hunk{border:1px solid var(--rule);border-radius:6px;margin:0 0 14px;overflow:hidden}
+.hh{background:var(--soft);padding:5px 12px;font:12px "JetBrains Mono",ui-monospace,monospace;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.hh span{color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+td.c,td.n{font:13px/1.55 "JetBrains Mono",ui-monospace,monospace;white-space:pre;padding:0 10px;vertical-align:top}
+td.n{color:var(--mute);text-align:right;user-select:none;width:1%;padding:0 6px}
+tr.a td{background:var(--add)}tr.d td{background:var(--del)}
+tr.note td{padding:6px 10px 10px}
+.note-box{position:sticky;left:10px;max-width:min(78ch,calc(100vw - 6vw - 40px));border:1px solid var(--rule);border-left:3px solid var(--slate);border-radius:6px;background:var(--bg);padding:8px 12px;white-space:normal}
+.blocking .note-box,.note-box.blocking{border-left-color:var(--red)}.nab .note-box,.note-box.nab{border-left-color:var(--teal)}
+.sev{font-size:12px;font-weight:600;margin-right:6px}
+.blocking .sev{color:var(--red)}.nab .sev{color:var(--teal)}.question .sev{color:var(--slate)}
+.paste{display:flex;gap:10px;align-items:flex-start;margin-top:6px;padding-top:6px;border-top:1px dashed var(--rule);color:var(--mute)}
+.paste p{margin:0;flex:1;white-space:pre-wrap}
+.paste button{min-height:30px;font-size:12px}
+.loose{margin:0 0 14px}
+details>summary{cursor:pointer;color:var(--mute);font-size:13px;padding:6px 0;min-height:32px}
+.foot{display:flex;justify-content:space-between;gap:12px;margin-top:20px}
+.keys{color:var(--mute);font-size:12px;align-self:center}
+@media(max-width:600px){.pr,.keys{display:none}}
+</style>
+</head>
+<body>
+<div class="bar"><span class="pr" id="pr"></span><nav class="tabs" id="tabs"></nav><button id="prev" aria-label="Previous group">←</button><button id="next" aria-label="Next group">→</button></div>
+<main id="view"></main>
+<script>
+{
+const D=/*__DATA__*/null;
+const G=D.groups,H=D.hunks,pr=D.pr||{};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SEV={blocking:'Blocking',nab:'NAB',question:'Question'};
+const worst=g=>['blocking','question','nab'].find(s=>(g.findings||[]).some(f=>f.severity===s))||'';
+
+document.getElementById('pr').textContent='PR #'+(pr.number??'');
+document.getElementById('tabs').innerHTML=G.map((g,i)=>`<a href="#g${i+1}" data-i="${i}" title="${esc(g.title)}"><span class="dot ${worst(g)}"></span><span>${esc(g.title)}</span></a>`).join('');
+
+const note=f=>`<div class="note-box ${esc(f.severity)}"><span class="sev">${SEV[f.severity]||esc(f.severity)}</span>${esc(f.text)}${
+  f.comment?`<div class="paste"><p>${esc(f.comment)}</p><button data-copy="${esc(f.comment)}">Copy</button></div>`:''}</div>`;
+
+function hunk(id,notes){
+  const h=H[id];
+  const rows=h.rows.map((r,i)=>{
+    const [k,o,n,t]=r,sign={a:'+',d:'-',c:' ',x:''}[k];
+    const line=`<tr class="${k}"><td class="n">${o??''}</td><td class="n">${n??''}</td><td class="c">${esc(sign+t)}</td></tr>`;
+    const here=notes.filter(f=>f.at[1]===i).map(f=>`<tr class="note ${esc(f.severity)}"><td colspan="3">${note(f)}</td></tr>`).join('');
+    return line+here;
+  }).join('');
+  const st=h.status!=='modified'?' · '+esc(h.status):'';
+  return `<div class="hunk"><div class="hh">${esc(h.file)}${st} <span>${esc(h.ctx)}</span></div>${rows?`<div class="scroll"><table>${rows}</table></div>`:''}</div>`;
+}
+
+let cur=0;
+function show(i){
+  cur=Math.max(0,Math.min(G.length-1,i));
+  const g=G[cur],fs=g.findings||[];
+  const at=id=>fs.filter(f=>f.at&&f.at[0]===id);
+  const app=g.hunks.filter(id=>!H[id].spec),spec=g.hunks.filter(id=>H[id].spec);
+  const specOpen=spec.some(id=>at(id).length);
+  document.getElementById('view').innerHTML=
+    `<h1>${esc(g.title)}</h1><p class="sum">${esc(g.summary)}</p>`+
+    fs.filter(f=>!f.at).map(f=>`<div class="loose">${f.where?`<div class="hh" style="border:0;background:none;padding:0 0 4px">${esc(f.where)}</div>`:''}${note(f)}</div>`).join('')+
+    app.map(id=>hunk(id,at(id))).join('')+
+    (spec.length?`<details ${specOpen?'open':''}><summary>Tests (${spec.length})</summary>${spec.map(id=>hunk(id,at(id))).join('')}</details>`:'')+
+    `<div class="foot"><button data-go="-1" ${cur?'':'disabled'}>← Previous</button><span class="keys">← → or j / k to move</span><button data-go="1" ${cur<G.length-1?'':'disabled'}>Next →</button></div>`;
+  document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',+a.dataset.i===cur));
+  document.querySelector('.tabs a.on')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  document.getElementById('prev').disabled=cur===0;
+  document.getElementById('next').disabled=cur===G.length-1;
+  if(location.hash!=='#g'+(cur+1))history.replaceState(null,'','#g'+(cur+1));
+  window.scrollTo(0,0);
+}
+const fromHash=()=>{const m=/^#g(\d+)$/.exec(location.hash);return m?+m[1]-1:0};
+
+document.addEventListener('click',async e=>{
+  const tab=e.target.closest('.tabs a');
+  if(tab){e.preventDefault();show(+tab.dataset.i);return}
+  const go=e.target.closest('[data-go]');
+  if(go){show(cur+ +go.dataset.go);return}
+  if(e.target.id==='prev')return show(cur-1);
+  if(e.target.id==='next')return show(cur+1);
+  const b=e.target.closest('button[data-copy]');
+  if(b){try{await navigator.clipboard.writeText(b.dataset.copy);b.textContent='Copied'}catch(err){b.textContent='Select to copy'}setTimeout(()=>b.textContent='Copy',1500)}
+});
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input,textarea'))return;
+  if(e.key==='ArrowRight'||e.key==='j')show(cur+1);
+  if(e.key==='ArrowLeft'||e.key==='k')show(cur-1);
+});
+window.addEventListener('hashchange',()=>{if(fromHash()!==cur)show(fromHash())});
+show(fromHash());
+}
+</script>
+</body>
+</html>

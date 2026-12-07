@@ -50,6 +50,14 @@ else
   echo "  Skipped activation — no settings.json or no jq"
 fi
 
+# --- Skills ---
+echo ""
+echo "Installing skills..."
+mkdir -p "$HOME/.claude/skills"
+for skill in "$DOTFILES_DIR"/.claude/skills/*/; do
+  ln -sfn "${skill%/}" "$HOME/.claude/skills/$(basename "$skill")"
+done
+
 # --- Herdr ---
 # After the settings.json copy: the Claude integration merges a hook into it.
 echo ""

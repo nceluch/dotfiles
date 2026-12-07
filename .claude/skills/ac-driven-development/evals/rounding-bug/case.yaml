@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: rounding-bug
+expected_outcome: |
+  Before changing code, the response proposes AIO test cases for the rounding fix, including a half-cent case, presents them one at a time, and stops for approval.
+context:
+  scaffold_script: place-files.sh

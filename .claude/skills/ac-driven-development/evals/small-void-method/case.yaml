@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: small-void-method
+expected_outcome: |
+  Even for a small change, the response presents AIO test cases (pushed invoice voids, draft invoice is refused) one at a time and stops before writing code.
+context:
+  scaffold_script: place-files.sh

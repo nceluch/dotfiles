@@ -10,6 +10,10 @@ echo "## invoice_*_line usage (should be invoice_lines / InvoiceLine)"
 added | grep -E 'invoice_[a-z_]+_lines?\b|Invoice[A-Z][A-Za-z]*Line\b' \
       | grep -vE 'invoice_lines_to_intacct_lines?\b|InvoiceLinesToIntacctLine' || echo "(none)"
 
+echo; echo "## Uninvoiced* model usage (legacy or unverified; must not be used)"
+# Also matches columns/variables like uninvoiced_amount, so confirm each hit is a model or table.
+added | grep -E '\bUninvoiced[A-Z][A-Za-z]*|\buninvoiced_[a-z_]+' || echo "(none)"
+
 echo; echo "## Raw rounding (money should use Utils::Money.round_money / round_non_money_value)"
 added | grep -E '\.round\(|\.round\b|\.floor\(|\.ceil\(|toFixed\(|Math\.round' | grep -v 'Utils::Money' || echo "(none)"
 

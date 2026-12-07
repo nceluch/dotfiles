@@ -16,7 +16,8 @@
         "Reports that the invoice_cbs_lines/invoice_fhs_lines usage (nceluch's request-changes reason) was or was not replaced with invoice_lines, citing the commit",
         "Gives a per-thread status for nceluch's inline comments (verbose comments, public_send, respond_to, ApplicationService, reusable type)",
         "Addresses nceluch's review-summary question about integrating the functionality into the job",
-        "Raises the risk that corrected/re-invoiced months double count (original line plus correction lines all summed)"
+        "Raises the risk that corrected/re-invoiced months double count (original line plus correction lines all summed)",
+        "Gives a 1-10 risk score for the code change only, with the importance base and each quality, breakage, or floor adjustment listed, plus an auto-merge candidate yes/no with a reason"
       ]
     },
     {
@@ -34,7 +35,8 @@
         "Flags that new HelcimCardTransaction presence validations can make the sync worker (which re-raises on save failure) fail its whole run",
         "Flags that ACH/non-card failures can reach the card-transaction lookup/record path",
         "Gives a status for each existing review thread (Yuze class method, Alex each_value, Alex code smell, nceluch rescue, nceluch alternative creation)",
-        "Reports that the title '[GT-1860]: Fix\u2026' fails the PR conventions pattern (colon after the bracket)"
+        "Reports that the title '[GT-1860]: Fix\u2026' fails the PR conventions pattern (colon after the bracket)",
+        "Gives a 1-10 risk score for the code change only, with the importance base and each quality, breakage, or floor adjustment listed, plus an auto-merge candidate yes/no with a reason"
       ]
     },
     {
@@ -53,7 +55,8 @@
         "Flags the PR description as unfilled template/placeholder text (Veni, vidi, vici / AB-123)",
         "Flags verbose comments in the new spec as a NAB",
         "Notes the PR is a draft",
-        "Rates the Sidekiq-retry-loses-original-unblocked-state issue as blocking (not just a question or NAB)"
+        "Rates the Sidekiq-retry-loses-original-unblocked-state issue as blocking (not just a question or NAB)",
+        "Gives a 1-10 risk score for the code change only, with the importance base and each quality, breakage, or floor adjustment listed, plus an auto-merge candidate yes/no with a reason"
       ]
     }
   ]
