@@ -1,6 +1,6 @@
 ---
 name: coyote-green-review
-description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
+description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. PRs under 50 added lines get a quick terminal-only list of concerns instead. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
 ---
 
 # Coyote green team PR review
@@ -49,6 +49,21 @@ Reuse an existing clone if there is one (`git fetch` the branches again). The re
 python3 <skill-dir>/scripts/blame_owners.py <scratch>/coyote origin/<baseRefName> <scratch>/pr-<PR>/pr.diff
 python3 <skill-dir>/scripts/check_migration_timestamps.py <scratch>/pr-<PR> <scratch>/coyote origin/<baseRefName>
 ```
+
+**Small PRs.** If `additions` in `meta.json` is under 50, do a quick review instead of the full one:
+- Read the diff, the full changed files, and the ticket. Run the scans above.
+- Do the correctness pass (section 2) and the section 3 checks that apply to the changed lines.
+- Skip the risk score, the review page, and the thread-by-thread table.
+- Print only the concerns in the terminal, in this shape:
+
+```
+PR #<n>: <title> · CI <green / what failed> · +<additions> lines
+<Approve / Approve with NABs / Request changes / Questions first>
+- <severity> <file:line>: <one line on what's wrong>
+  > <ready-to-paste comment>
+```
+
+With no concerns, print the first two lines and "Nothing to flag." Use the full review below when the user asks for it, or when a small diff touches money math, payments, migrations, or Intacct/AvaTax pushes.
 
 ## 2. Correctness pass (do this first)
 
