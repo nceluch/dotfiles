@@ -93,6 +93,24 @@ Read the classes around the change in Phase 0, so you know the existing homes. A
 
 Mark every new class in the plan as **new class** and list its callers. If it has one caller, add one line on why it is not a private method in that caller. If you cannot write that line, fold the logic into the caller.
 
+### Migrations
+
+A migration runs against production tables during a deploy while the old code is still serving requests. Plan it so neither the lock nor the old code breaks anything. In Coyote, read `db/CLAUDE.md` and `config/initializers/strong_migrations.rb` first. `strong_migrations` runs with `safe_by_default`, so indexes, foreign keys, check constraints, and `NOT NULL` on an existing column already get their safe form. It still stops the other unsafe operations.
+
+- **Generate the file** with `rails generate migration <Name>`. Never write the timestamp by hand. If the Rails CLI is not available, give the human the command.
+- **Keep schema and data apart.** A schema migration changes structure only. A backfill goes in its own group as an after_party task (`rails generate after_party:task`) that runs in batches (`in_batches`) and is safe to run again. Never reference app model classes in `db/migrate/`.
+- **Split removals and renames across deploys.** Removing a column is two PRs: `self.ignored_columns += ["col"]` first, the `remove_column` migration after it deploys. A rename is add new, write both, backfill, switch reads, drop old. Say in the plan which parts ship later.
+- **Avoid table rewrites.** Do not `change_column` a type or shrink a limit on a table with rows. Add a new column and backfill it.
+- **Add `NOT NULL` last.** Add the column nullable, backfill, then add the constraint in a later migration.
+- **Put each index on an existing table in its own migration** with `disable_ddl_transaction!`. Do not add `if_not_exists` to a concurrent index. A failed build leaves an invalid index that `if_not_exists` skips.
+- **Index every foreign key column.**
+- **Store money as `decimal`** with the same precision and scale as the amounts it is compared with. Never `float`. Leave money columns nullable without a default when nil means "nothing recorded", so a missing value does not become $0.
+- **Make it reversible.** Use `change` only with operations Rails can reverse. Otherwise write `up` and `down`, or raise `ActiveRecord::IrreversibleMigration` in `down` with the reason.
+- **Do not use `safety_assured`** to get past a check. Use the safe pattern the error message gives. If there is a real reason to bypass it, put the reason in the plan and get approval at the gate.
+- **Check old code against the new schema.** For each migration, state in the plan that the code currently in production still works after it runs.
+
+A migration is its own group in the plan, placed before the code that uses it. After it runs, check that `db/structure.sql` holds only this migration's changes and its timestamp in `schema_migrations`. Drop unrelated diffs such as Postgres extension lines.
+
 ## Phase 3: Failing tests for one group (gate)
 
 Work on exactly one group from the plan.

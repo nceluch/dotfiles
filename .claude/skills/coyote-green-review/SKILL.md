@@ -1,6 +1,6 @@
 ---
 name: coyote-green-review
-description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, class and service structure (single-use or tiny services that belong in an existing class), comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. PRs under 50 added lines get a quick terminal-only list of concerns instead. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
+description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, class and service structure (single-use or tiny services that belong in an existing class), comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, migration safety under strong_migrations (locks, column removals, backfills in migrations), blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. PRs under 50 added lines get a quick terminal-only list of concerns instead. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
 ---
 
 # Coyote green team PR review
@@ -232,6 +232,29 @@ Severity:
 - Everything else is a NAB: "Could we regenerate this with `rails g migration` so the timestamp is real?" Mention ordering when it applies, because a stamp older than base's newest migration runs after migrations that sort later.
 - Check `structure.sql` too. The `schema_migrations` insert list should hold the same stamp as the file.
 
+### Migration safety
+Coyote runs `strong_migrations` (`config/initializers/strong_migrations.rb`) with `safe_by_default` and `remove_invalid_indexes` on, and a 5-minute `lock_timeout`. The gem rewrites some operations to their safe form: `add_index` and `remove_index` run concurrently, and foreign keys, check constraints, and `NOT NULL` on an existing column are added unvalidated and then validated. It still stops the others, and `safety_assured` turns that check off. Read every migration in full, plus `db/CLAUDE.md` for the `public` schema shim rules. `scan_diff.sh` lists the risky calls as leads.
+
+Blocking, with the failure scenario in the comment:
+- **`safety_assured` with no stated reason**, or wrapping an operation that has a safe pattern. The gem only blocks what can lock or break, so this is usually a real hazard.
+- **`remove_column` or `rename_column` / `rename_table` on a column the app still reads.** Running pods keep cached column lists and error until they restart. Removing a column takes two PRs: `self.ignored_columns += ["col"]` ships and deploys first, then the migration. A rename is add column, write both, backfill, switch reads, drop the old one.
+- **`change_column` that rewrites the table** (type change, shorter limit, lower precision). It holds an exclusive lock for the whole rewrite. Ask for a new column with a backfill instead.
+- **A data backfill inside a schema migration.** `update_all`, `find_each`, `execute "UPDATE …"`, or model class references in `db/migrate/` hold locks for the length of the update and run inside the deploy. Backfills go in an after_party task in `lib/tasks/deployment/` that is batched (`in_batches`) and idempotent. Model classes in migrations also break when the model changes later.
+- **A shim rule from `db/CLAUDE.md` broken**, for example a `CASCADE` drop or raw SQL rename of a shimmed table inside `disable_ddl_transaction!`.
+- **Money stored as `float`**, or a money column whose precision or scale differs from the amounts it is compared with or summed into.
+
+NAB, or a question when you are unsure:
+- A new `NOT NULL` column with no default on a table that has rows, or `NOT NULL` set before a backfill runs. The migration fails on the first null.
+- A money column gets `default: 0` where nil means "nothing recorded". Ask whether $0 is a real value there.
+- A foreign key column has no index.
+- `add_index … algorithm: :concurrently, if_not_exists: true`. A failed build leaves an invalid index that `if_not_exists` skips. `remove_invalid_indexes` covers this only when the column list matches.
+- An index on an existing table shares a migration with other DDL. Put it in its own migration with `disable_ddl_transaction!`.
+- A `change` method using an operation Rails cannot reverse (`remove_column` without a type, `execute`) with no `up` / `down`. A truly irreversible migration should `raise ActiveRecord::IrreversibleMigration` in `down` with a reason.
+- A schema change and the code that depends on it ship together, and old code breaks against the new schema during the deploy. Ask how the rollout orders them.
+- A new PaperTrail model writes to the shared `versions` table instead of its own `<model>_versions` table.
+
+`structure.sql` must show exactly the schema change the migration makes. A mismatch means the author edited one by hand or ran migrations from another branch.
+
 ### PR hygiene
 - The title matches `^\[\w{2,4}-\d{1,5}\] ` and is 25–100 characters. Apply the regex literally: `[GT-1860]: Fix…` fails, because a colon follows the bracket instead of a space. Check `bots.txt` too. If the conventions bot posted "PR Conventions Failed" and the title hasn't changed since, it still fails.
 - The PR description still matches the final code. Compare it with the later commits in `commits.txt`, since descriptions go stale after review changes.
@@ -291,7 +314,7 @@ Process items do not change the score: AIO tests, ticket match, PR hygiene, revi
 
 Then apply the floors. A floor sets a minimum score. It never lowers the score.
 
-- A blocking code finding (a concrete bug scenario, new `invoice_*_line` or `Uninvoiced*` usage in app code, a migration timestamp collision): at least 7.
+- A blocking code finding (a concrete bug scenario, new `invoice_*_line` or `Uninvoiced*` usage in app code, a migration timestamp collision, a blocking migration safety finding): at least 7.
 - A blocking finding about wrong money in the database or in Intacct: at least 9.
 - Specs failing in CI: at least 8. Lint, PR-conventions, and SonarCloud failures do not count here.
 - A schema migration or `structure.sql` change: at least 5.

@@ -33,6 +33,11 @@ awk '/^diff --git/{new=0} /^--- \/dev\/null/{new=1; next}
 echo; echo "## Commented-out code / debug leftovers"
 added | grep -E '^\S+: *#\s*(def |end$|if |return |[a-z_]+\.[a-z_]+\(|puts |binding\.)|binding\.pry|byebug|console\.log|debugger' || echo "(none)"
 
+echo; echo "## Risky migration operations (see 'Migration safety')"
+added | grep -E '^db/migrate/' \
+      | grep -E 'safety_assured|remove_column|rename_column|rename_table|change_column\b|change_column_null|drop_table|update_all|find_each|in_batches|UPDATE |DELETE |CASCADE|:float|if_not_exists|null: false|\b[A-Z][A-Za-z]+\.(where|find|all|update|create)' \
+      || echo "(none)"
+
 echo; echo "## structure.sql changes (verify only PR-relevant; watch for extensions)"
 grep -nE '^\+.*(CREATE EXTENSION|COMMENT ON EXTENSION)' "$DIFF" || echo "(no extension changes)"
 grep -c '^+++ b/db/structure.sql' "$DIFF" | sed 's/^/structure.sql touched: /'
