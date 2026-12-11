@@ -72,7 +72,7 @@ Group changes by code path, not by file:
 
 ### Group 1: <behavior name> — AIO 1, 3
 - `app/models/invoice.rb` — add `voidable?` check for pushed status
-- `app/services/invoices/void.rb` — new service that voids in Intacct and records the void
+- `app/services/invoices/void.rb` — **new class**: voids in Intacct and records the void. Callers: `InvoicesController#void`, `BulkVoidWorker`.
 
 ### Group 2: <behavior name> — AIO 2
 - `app/models/invoice.rb` — block void for drafts
@@ -80,6 +80,18 @@ Group changes by code path, not by file:
 ```
 
 One line per file per group, stating the purpose. Map each group to the AIO cases it satisfies, so the human can see every case is covered. Then stop and wait for approval.
+
+### Where the code lives
+
+Decide where each piece of logic goes before you write the plan. The team keeps seeing small services created for logic that runs once and belongs inside another class. Avoid that. For each piece of new logic, use the first home that fits:
+
+1. **The model**, when the logic is about one record's own data: a method or a scope.
+2. **An existing service, worker, or controller** that already owns this flow: a private method there.
+3. **A new class**, only when it names a real domain concept (a void, a correction run, an Intacct push) or two or more callers use it now. "We might reuse it later" does not count.
+
+Read the classes around the change in Phase 0, so you know the existing homes. A total, a threshold check, a lookup, or a single alert is a method, not a class. Several steps that one worker runs in sequence go in one service as private methods, not in one service per step.
+
+Mark every new class in the plan as **new class** and list its callers. If it has one caller, add one line on why it is not a private method in that caller. If you cannot write that line, fold the logic into the caller.
 
 ## Phase 3: Failing tests for one group (gate)
 
@@ -98,12 +110,13 @@ Work on exactly one group from the plan.
 
 1. Write the application code to make this group's tests pass.
 2. **Do not change the tests.** They are the approved spec. If a test now looks wrong, stop and explain why, and let the human decide. Do not edit it to make it pass.
-3. Run the group's tests until they pass. Also run the lint command on the changed files, and rerun earlier groups' tests if this group touched shared code.
-4. Present:
+3. **Do not add classes the plan did not approve.** If the code seems to need a new class, module, or concern, stop and explain why, using the "Where the code lives" rules. Extract a private method instead when that works.
+4. Run the group's tests until they pass. Also run the lint command on the changed files, and rerun earlier groups' tests if this group touched shared code.
+5. Present:
    - the changed application files, each with a short explanation of what changed
    - the passing test output (summary line is enough)
    - anything you noticed but left out of scope, as a suggested follow-up
-5. Stop and wait for approval.
+6. Stop and wait for approval.
 
 After approval, print a commit command for this group. Do not run it. The human runs it themself.
 

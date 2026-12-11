@@ -1,6 +1,6 @@
 ---
 name: coyote-green-review
-description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. PRs under 50 added lines get a quick terminal-only list of concerns instead. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
+description: Review a Coyote (RoadRunnerEngineering/coyote) pull request the way the green team (GT-) reviews. Checks the code against the Jira ticket, checks that the engineer wrote and ran AIO test cases for the ticket, bans new invoice_*_line usage in favor of invoice_lines, bans new usage of legacy/unverified Uninvoiced* models, checks test coverage and quality, readability, class and service structure (single-use or tiny services that belong in an existing class), comment verbosity, ActiveRecord callback conventions, money rounding, hand-typed or out-of-order migration timestamps, blast radius, other teams' code, PR hygiene, whether earlier review threads were addressed, and whether code is too verbose, over-abstracted, or under-abstracted. Publishes the review as a page that walks the diff in logical groups, each with a short explanation, its findings, and copy-ready comments. Reports only problems that could break money, invoices, payments, or business rules in production. PRs under 50 added lines get a quick terminal-only list of concerns instead. Gives a 1-10 risk score for the code change (importance, code quality, likelihood of breaking) and an auto-merge candidate verdict. Use this whenever the user asks to review, look over, or check a Coyote PR, gives a Coyote PR number or link, or asks "are all comments addressed", "does this work", "how risky is this", or "can this auto-merge" about a Coyote or GT- PR, even if they don't mention green team.
 ---
 
 # Coyote green team PR review
@@ -150,16 +150,31 @@ The team favors plain, direct Ruby that a teammate can follow without jumping ar
 - The same logic in multiple places that should be a helper or concern.
 - A `rescue` around code that can't raise.
 - Classes whose main method is `.call` but that don't inherit `ApplicationService`.
-- Too many small classes for a small feature. Two or three single-use service classes that each do a line or two of work (a total, a threshold check, an alert) usually read better as one service. Ask whether there's a real reuse case, and sketch the collapsed version.
 - Methods whose return value drives control flow without saying so. A `run_x` method that returns a boolean meaning "leave the locations blocked" is hard to follow. Suggest calling the follow-up step directly at the call site. Before suggesting it, check what the boolean also covers (early returns for skips or dry runs) and include that in the suggestion.
 - Names that describe ownership instead of what the thing is (`ours`, `mine`, `stuff`). Suggest a name for the query it runs, such as `automated_corrections`.
 
 These are nearly always NABs. Only escalate when the confusion is likely to cause a bug.
 
+### Class and service structure
+The user cares about this more than most style points. The team keeps seeing small services created for logic that runs once and belongs inside another class. Each one adds a file, a spec, and a hop for the reader, and the feature ends up spread across classes that only make sense together. Always check this, and always report what you find.
+
+Start from the "New Ruby files" list in `scan_diff.sh`, plus any new class or module the PR adds inside an existing file. For each new class, grep the clone for its callers. Then ask, in order:
+1. **Does it have one caller?** One caller is the default sign that the logic belongs in that caller as a private method.
+2. **Is it a line or two of work?** A total, a threshold check, a lookup, or a single alert is a method, not a class.
+3. **Does the logic belong to an existing class?** Logic about one record's own data goes on the model (a method or a scope). A step in a flow that an existing service or worker already owns goes in that service. Name the class it should join.
+4. **Do several new classes only work together?** Two or three new services that one worker calls in sequence usually read better as one service with sequential private methods.
+5. **Does the class name a real domain concept?** A class earns its own file when it names something the team talks about (a void, a correction run, an Intacct push), or when two or more callers use it now. "We might reuse it later" does not count.
+
+When a class fails these questions, name where the code should go and sketch the collapsed version in a few lines. Example comment: "NAB: These two services feel like a lot of code for very minor pieces of functionality. Unless we have real use cases where we reuse them, I think this could all go into `RunCorrections` as two private methods:" plus the sketch.
+
+Also check the opposite. Flag a new service that grows a second, unrelated job (a correction runner that also formats Slack messages and builds CSVs), and suggest where the split should go.
+
+Severity is NAB. Raise it to blocking only when the split causes a real bug, for example two classes that each load the same records and can disagree mid-run. List each finding in the group where the class appears, and count it in the risk score's "hard to follow" factor.
+
 ### Right size and right level of abstraction
 The user wants these called out directly, in the group where they appear. Check every group for:
 - **Too verbose:** code that takes many lines to do something Ruby or Rails does in one (manual loops where `sum`, `index_by`, `group_by`, or a scope would do; temp variables used once; long conditionals that collapse to one expression). Show the short version.
-- **Over-abstracted:** a class, module, concern, or method that has one caller and adds a hop without adding a name worth having. Base classes or options hashes for one use. Say what to inline.
+- **Over-abstracted:** a module, concern, or method that has one caller and adds a hop without adding a name worth having. Base classes or options hashes for one use. Say what to inline. New classes go through "Class and service structure" above.
 - **Under-abstracted:** the same logic written two or more times in the PR, or copied from existing code that already has a helper or scope. Name the helper to extract or reuse.
 
 Keep each to one or two sentences plus a short snippet. NAB unless the duplication is likely to drift and cause a money bug.
@@ -262,7 +277,7 @@ Process items do not change the score: AIO tests, ticket match, PR hygiene, revi
 
 | Factor | Points |
 |---|---|
-| Logic is hard to follow: metaprogramming, return values that drive control flow, deep branching | +1 |
+| Logic is hard to follow: metaprogramming, return values that drive control flow, deep branching, one flow split across single-use classes | +1 |
 | One or more NABs that touch behavior (not style) | +1 |
 
 **Likelihood of breaking.** Add points for each factor that applies. Count each factor once.

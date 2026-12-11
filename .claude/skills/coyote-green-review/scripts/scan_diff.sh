@@ -24,6 +24,12 @@ added | grep -E 'rubocop:disable.*ActiveRecordCallbackRestriction' && echo "^ ca
 echo; echo "## Metaprogramming"
 added | grep -E '\.(public_send|send|__send__|instance_variable_get|instance_variable_set|define_method)\(|respond_to\?\(' || echo "(none)"
 
+echo; echo "## New Ruby files in app/ and lib/ (check each against 'Class and service structure')"
+awk '/^diff --git/{new=0} /^--- \/dev\/null/{new=1; next}
+     /^\+\+\+ /{cur=substr($2,3); if (new && cur ~ /^(app|lib)\/.*\.rb$/) n[cur]=0; next}
+     /^\+/ && (cur in n){n[cur]++}
+     END{for (f in n) printf "%4d lines  %s\n", n[f], f}' "$DIFF" | sort -n | grep . || echo "(none)"
+
 echo; echo "## Commented-out code / debug leftovers"
 added | grep -E '^\S+: *#\s*(def |end$|if |return |[a-z_]+\.[a-z_]+\(|puts |binding\.)|binding\.pry|byebug|console\.log|debugger' || echo "(none)"
 
